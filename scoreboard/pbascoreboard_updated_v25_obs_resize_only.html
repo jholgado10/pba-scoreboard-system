@@ -1,0 +1,1572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Basketball Scoreboard — Operator + Public (with Game Clock)</title>
+  <style>
+    :root { --bg:#0b0f14; --panel:#101720; --text:#eaf2ff; --muted:#8aa0b6; --home:#3aa6ff; --away:#ff6b6b; }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif}
+
+    .wrap{display:grid;grid-template-rows:auto auto 1fr auto;min-height:100%;gap:10px;padding:10px}
+    .board{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .card{background:var(--panel);border-radius:16px;padding:12px;box-shadow:0 8px 30px rgba(0,0,0,.3)}
+    .opbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:center}
+    .label{color:var(--muted);font-size:1rem}
+    .value{font-weight:800;font-size:2rem}
+
+    .team{position:relative;display:grid;gap:12px;justify-items:center;text-align:center;border:2px solid transparent}
+    .team[data-side="home"]{--team:var(--home);border-color:var(--team)}
+    .team[data-side="away"]{--team:var(--away);border-color:var(--team)}
+
+    .team input[name=teamName]{text-align:center;background:transparent;border:none;color:var(--team);font-size:3rem;font-weight:800;width:100%}
+    .teamNameDisplay{display:none}
+
+    .score{font-variant-numeric:tabular-nums;font-feature-settings:"tnum";font-size:clamp(6rem,12vw,10rem);font-weight:900;line-height:1;text-shadow:0 0 8px rgba(0,0,0,.35), 0 0 10px var(--team)}
+
+    .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+    button{background:#121c27;border:1px solid #1e2a39;color:var(--text);padding:.6rem .8rem;border-radius:12px;font-size:1rem;cursor:pointer}
+    button:hover{border-color:#2b3b52}
+    button.warn{border-color:#4d2b2b;background:#221315}
+
+    footer .label, footer div{font-size:.9rem}
+
+    .public .opbar{display:none}
+    .public button{display:none}
+    .public input[name=teamName]{display:none}
+    .public .teamNameDisplay{display:block}
+    
+
+    /* Public: center the clock ABOVE both scores (bigger than scores) */
+    .public .board{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      grid-template-rows:auto 1fr;
+      gap:24px;
+      align-items:center;
+      min-height:calc(100vh - 60px);
+    }
+    .public .public-center{
+      grid-column:1 / -1;
+      display:flex !important;
+      flex-direction:column;
+      align-items:center;
+      justify-content:center;
+      gap:4px;
+      padding:8px 0 0;
+      margin:0;
+      text-align:center;
+    }
+    .public .public-clock-big{
+      font-variant-numeric:tabular-nums;
+      font-feature-settings:"tnum";
+      font-weight:900;
+      font-size:clamp(10rem,20vw,16rem); /* BIGGER than scores */
+      min-width:6ch;
+      line-height:0.95;
+      color:var(--text);
+      text-shadow:0 0 25px rgba(255,255,255,.35);
+    }
+    .public .public-period-big{
+      font-variant-numeric:tabular-nums;
+      font-feature-settings:"tnum";
+      font-weight:900;
+      font-size:clamp(3.2rem,5.2vw,5.2rem);
+      letter-spacing:.12em;
+      opacity:.95;
+      line-height:1;
+      color:var(--text);
+      white-space:nowrap;
+    }
+
+    /* Reduce public score size so the clock is the primary element */
+    .public .score{font-size:clamp(12rem,26vw,22rem);line-height:0.88}
+    .public.triple .score{font-size:clamp(9rem,20vw,18rem);line-height:0.82}
+
+.public .wrap{padding:8px}
+    .public .board{gap:18px;align-items:center;min-height:calc(100vh - 120px)}
+    .public .card{padding:10px}
+
+    .public .public-only{display:flex !important;justify-content:center;align-items:center;gap:18px;padding:8px 0;margin:4px 0}
+    .public .public-only .label{font-size:1.4rem}
+    .public #periodPublic{font-size:4.2rem;font-weight:900}
+
+    .public .public-title {
+      font-size:1.3rem;
+      font-weight:600;
+      color:var(--text);
+      margin-right:16px;
+      opacity:0.9;
+      display:flex;
+      align-items:center;
+    }
+
+    .public .topbar {
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      gap:14px;
+    }
+
+    .public .team{gap:18px; border:none !important; }
+    .public .score{font-size:clamp(14rem,33vw,44rem);line-height:0.82}
+    .public.triple .score{font-size:clamp(12rem,30vw,40rem);line-height:0.8}
+    .public .team .label{font-size:1.35rem}
+    .public .team .value{font-size:3rem}
+    .public .name { display:none }
+    .public .teamNameDisplay{ position:absolute; top:-85px; left:50%; transform:translateX(-50%); font-size:6rem; font-weight:900; color:var(--team); text-align:center; white-space:nowrap; }
+
+    body[data-scale] .wrap{ transform-origin: top center; }
+    .transparent body, body.transparent{background:transparent}
+
+    /* OBS overlay mode */
+    body.obs .wrap{padding:0;gap:0}
+    body.obs header,
+    body.obs footer,
+    body.obs .opbar{display:none !important}
+    body.obs .card{background:transparent;box-shadow:none;border-radius:0}
+    body.obs .board{grid-template-columns:1fr 320px 1fr;align-items:center}
+    body.obs .team{border:none}
+    body.obs .row{display:none}
+    body.obs .teamNameDisplay{top:-55px;font-size:3.2rem}
+    body.obs .score{font-size:clamp(8rem,16vw,14rem)}
+
+    body.obs .center-clock{
+      font-variant-numeric:tabular-nums;
+      font-feature-settings:"tnum";
+      font-weight:900;
+      font-size:clamp(9rem,18vw,14rem);
+      min-width:6ch;
+      text-align:center;
+      line-height:1;
+      color:var(--text);
+    }
+
+    body.obs .center-stack{
+      width:100%;
+      text-align:center;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:center;
+      gap:6px;
+      padding:0 10px;
+    }
+    body.obs .period-obs{
+      font-variant-numeric:tabular-nums;
+      font-feature-settings:"tnum";
+      font-weight:900;
+      font-size:clamp(2.4rem,3.8vw,3.8rem);
+      letter-spacing:.12em;
+      color:var(--text);
+      white-space:nowrap;
+      line-height:1;
+      opacity:0.95;
+    }
+
+  
+/* ===== 24-inch TV / Monitor Public View Tweaks ===== */
+.public header { display:none !important; }
+
+.public .wrap{
+  padding: 1.5vh 2vw;
+}
+
+.public .board{
+  min-height:100vh;
+  align-content:start;
+  padding-top:2vh;
+}
+
+.public .public-clock-big{
+  font-size:clamp(9rem,18vw,14rem);
+  line-height:0.9;
+}
+
+.public .team{
+  margin-top:-2vh;
+}
+
+
+/* FORCE REMOVE legacy public top bar (Basketball Scoreboard / Period / Time) */
+.public .public-only,
+.public .topbar,
+.public .public-title {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+
+/* Slightly reduce HOME / AWAY block size in public view */
+.public .team{
+  gap: 10px;
+  margin-top: -1.5vh;
+}
+
+.public .teamNameDisplay{
+  font-size: 6rem;
+}
+
+.public .score{
+  font-size: clamp(12rem, 30vw, 26rem);
+  line-height: 0.9;
+}
+
+
+    #buzzerBtn{border-color:#2b3b52}
+
+    /* ===== SEPARATE FLIPS ===== */
+    /* Operator-only flip (not public, not OBS) */
+    body.flip-op:not(.public):not(.obs) .board{ direction: rtl; }
+    body.flip-op:not(.public):not(.obs) .team{ direction: ltr; }
+
+    /* Public-only flip (public, not OBS) */
+    body.public.flip-pub:not(.obs) .board{ direction: rtl; }
+    body.public.flip-pub:not(.obs) .team{ direction: ltr; }
+
+    /* Public floating button (visible only in public mode) */
+    .public .public-float-btn{
+      display: inline-flex !important;
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      z-index: 9999;
+      opacity: 0.18;
+      backdrop-filter: blur(4px);
+    }
+    .public .public-float-btn:hover{ opacity: 0.95; }
+
+    /* ===== FINAL OBS OVERLAY SIZE BALANCE ===== */
+
+    /* CLOCK — reduce slightly */
+    body.obs .center-clock {
+      font-size: clamp(7.5rem, 14vw, 9.5rem);
+      line-height: 1;
+    }
+
+    /* HOME / AWAY SCORES — smaller than clock */
+    body.obs #homeScore,
+    body.obs #awayScore {
+      font-size: clamp(6rem, 11vw, 9.5rem);
+      line-height: 0.9;
+    }
+
+    /* TEAM NAMES — compact */
+    body.obs #homeNameDisplay,
+    body.obs #awayNameDisplay {
+      font-size: 3.4rem;
+      top: -38px;
+    }
+
+    /* QUARTER (Q) — subtle */
+    body.obs .period-obs {
+      font-size: clamp(1.8rem, 3vw, 2.6rem);
+      letter-spacing: 0.14em;
+    }
+
+    /* added 1/5/26
+    /* ===== PUBLIC VIEW: PORTABLE SCOREBOARD COLORS ===== */
+    /* Yellow game clock + red scores (PUBLIC ONLY) */
+
+    /* PUBLIC GAME CLOCK (big centered clock) */
+    .public .public-clock-big {
+      color: #ffd400; /* classic amber/yellow */
+      text-shadow:
+        0 0 6px rgba(255,212,0,0.9),
+        0 0 18px rgba(255,212,0,0.55);
+    }
+
+    /* PUBLIC HOME + AWAY SCORES */
+    .public #homeScore,
+    .public #awayScore {
+      color: #ff2b2b; /* classic red LED */
+      text-shadow:
+        0 0 6px rgba(255,43,43,0.9),
+        0 0 18px rgba(255,43,43,0.55);
+    }
+
+    /* PUBLIC period (Q1/Q2) stays neutral */
+    .public .public-period-big {
+      color: #ffffff;
+      opacity: 0.9;
+    }
+    /* end 1/5/26
+
+
+    /* ===== TEAM NAME COLOR OVERRIDE (ALL VIEWS) ===== */
+
+    /* HOME = WHITE */
+    .team[data-side="home"] input[name=teamName],
+    .team[data-side="home"] .teamNameDisplay {
+      color: #ffffff !important;
+    }
+
+    /* AWAY = DARK + WHITE OUTLINE */
+    .team[data-side="away"] input[name=teamName],
+    .team[data-side="away"] .teamNameDisplay {
+      color: #111111 !important;
+      -webkit-text-stroke: 2px #ffffff;
+      text-shadow:
+        0 0 2px #ffffff,
+        0 0 4px #ffffff;
+    }
+
+
+    /* ===== SCORE CHANGE ANIMATION ===== */
+    .score.scored {
+      animation: scorePopGlow 650ms ease-out;
+    }
+
+    .score.scored-flash {
+      animation: scoreFlash 420ms ease-out;
+    }
+
+    @keyframes scorePopGlow {
+      0% {
+        transform: scale(1);
+        filter: brightness(1);
+      }
+      25% {
+        transform: scale(1.10);
+        filter: brightness(1.45);
+      }
+      60% {
+        transform: scale(1.05);
+        filter: brightness(1.2);
+      }
+      100% {
+        transform: scale(1);
+        filter: brightness(1);
+      }
+    }
+
+    @keyframes scoreFlash {
+      0% {
+        box-shadow: 0 0 0 rgba(255,255,255,0);
+      }
+      25% {
+        box-shadow: 0 0 28px rgba(255,255,255,0.85);
+      }
+      100% {
+        box-shadow: 0 0 0 rgba(255,255,255,0);
+      }
+    }
+
+    /* HOME highlight */
+    .team[data-side="home"] .score.scored,
+    .team[data-side="home"] .teamNameDisplay.scored,
+    .team[data-side="home"] input[name=teamName].scored {
+      text-shadow:
+        0 0 10px rgba(255,255,255,0.95),
+        0 0 20px rgba(255,255,255,0.70),
+        0 0 32px rgba(255,255,255,0.45);
+    }
+
+    /* AWAY highlight */
+    .team[data-side="away"] .score.scored,
+    .team[data-side="away"] .teamNameDisplay.scored,
+    .team[data-side="away"] input[name=teamName].scored {
+      text-shadow:
+        0 0 6px rgba(255,255,255,0.95),
+        0 0 14px rgba(255,255,255,0.75),
+        0 0 24px rgba(255,255,255,0.50);
+    }
+
+
+    /* ===== OBS OVERLAY TUNING ===== */
+    body.obs .wrap{
+      padding: 0;
+      gap: 0;
+    }
+
+    body.obs .board{
+      grid-template-columns: 1fr 360px 1fr;
+      align-items: center;
+      gap: 20px;
+      padding: 0 24px;
+    }
+
+    body.obs .team{
+      gap: 6px;
+      justify-items: center;
+      align-content: center;
+    }
+
+    body.obs #homePanel,
+    body.obs #awayPanel{
+      min-height: 170px;
+    }
+
+    body.obs #homeNameDisplay,
+    body.obs #awayNameDisplay{
+      top: -34px;
+      font-size: 3.1rem;
+      line-height: 1;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    body.obs #homeNameDisplay{
+      color: #ffffff !important;
+      text-shadow:
+        0 0 8px rgba(255,255,255,0.95),
+        0 0 18px rgba(255,255,255,0.50);
+    }
+
+    body.obs #awayNameDisplay{
+      color: #2a2a2a !important;
+      -webkit-text-stroke: 2.5px #ffffff;
+      paint-order: stroke fill;
+      text-shadow:
+        -1px -1px 0 rgba(255,255,255,0.95),
+         1px -1px 0 rgba(255,255,255,0.95),
+        -1px  1px 0 rgba(255,255,255,0.95),
+         1px  1px 0 rgba(255,255,255,0.95),
+         0 0 6px rgba(255,255,255,0.85),
+         0 0 14px rgba(255,255,255,0.55);
+      background: rgba(0,0,0,0.28);
+      padding: 0.08em 0.24em;
+      border-radius: 0.22em;
+    }
+
+    body.obs #homeScore,
+    body.obs #awayScore{
+      font-size: clamp(6.8rem, 12vw, 10.4rem);
+      line-height: 0.86;
+    }
+
+    body.obs #homeScore{
+      text-shadow:
+        0 0 10px rgba(255,43,43,0.95),
+        0 0 22px rgba(255,43,43,0.55);
+    }
+
+    body.obs #awayScore{
+      text-shadow:
+        0 0 10px rgba(255,43,43,0.95),
+        0 0 22px rgba(255,43,43,0.55);
+    }
+
+    body.obs .center-stack{
+      gap: 4px;
+      padding: 10px 14px;
+      border-radius: 18px;
+      background: rgba(0,0,0,0.22);
+      backdrop-filter: blur(2px);
+    }
+
+    body.obs .center-clock{
+      font-size: clamp(8.2rem, 15vw, 10.8rem);
+      line-height: 0.94;
+      color: #ffd400;
+      text-shadow:
+        0 0 8px rgba(255,212,0,0.95),
+        0 0 20px rgba(255,212,0,0.55);
+    }
+
+    body.obs .period-obs{
+      font-size: clamp(1.7rem, 2.8vw, 2.4rem);
+      letter-spacing: 0.18em;
+      color: #ffffff;
+      text-shadow: 0 0 8px rgba(255,255,255,0.35);
+    }
+
+
+    /* ===== OBS AWAY NAME HARD FIX ===== */
+    body.obs #awayNameDisplay{
+      color: #ffffff !important;
+      -webkit-text-stroke: 0 !important;
+      paint-order: normal !important;
+      text-shadow:
+        0 0 2px rgba(0,0,0,1),
+        0 0 6px rgba(0,0,0,1),
+        2px 2px 0 rgba(0,0,0,0.95),
+        -2px 2px 0 rgba(0,0,0,0.95),
+        2px -2px 0 rgba(0,0,0,0.95),
+        -2px -2px 0 rgba(0,0,0,0.95),
+        0 0 14px rgba(255,255,255,0.35) !important;
+      background: rgba(0,0,0,0.55) !important;
+      padding: 0.10em 0.28em !important;
+      border-radius: 0.24em !important;
+      border: 2px solid rgba(255,255,255,0.9) !important;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+    }
+
+
+    /* ===== OBS NAME DISPLAY FIX ===== */
+    /* In OBS, use the display labels instead of the editable input fields */
+    body.obs input[name=teamName]{
+      display: none !important;
+    }
+
+    body.obs .teamNameDisplay{
+      display: block !important;
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      z-index: 20;
+    }
+
+    body.obs #homeNameDisplay{
+      top: -38px !important;
+      font-size: 3.2rem !important;
+      line-height: 1 !important;
+      color: #ffffff !important;
+      text-shadow:
+        0 0 2px rgba(0,0,0,1),
+        0 0 6px rgba(0,0,0,1),
+        0 0 12px rgba(255,255,255,0.35) !important;
+      background: rgba(0,0,0,0.38) !important;
+      padding: 0.10em 0.28em !important;
+      border-radius: 0.24em !important;
+      border: 2px solid rgba(255,255,255,0.9) !important;
+    }
+
+    body.obs #awayNameDisplay{
+      top: -38px !important;
+      font-size: 3.2rem !important;
+      line-height: 1 !important;
+      color: #ffffff !important;
+      -webkit-text-stroke: 0 !important;
+      text-shadow:
+        0 0 2px rgba(0,0,0,1),
+        0 0 6px rgba(0,0,0,1),
+        2px 2px 0 rgba(0,0,0,0.95),
+        -2px 2px 0 rgba(0,0,0,0.95),
+        2px -2px 0 rgba(0,0,0,0.95),
+        -2px -2px 0 rgba(0,0,0,0.95),
+        0 0 12px rgba(255,255,255,0.30) !important;
+      background: rgba(0,0,0,0.55) !important;
+      padding: 0.10em 0.28em !important;
+      border-radius: 0.24em !important;
+      border: 2px solid rgba(255,255,255,0.9) !important;
+    }
+
+
+    /* ===== OBS CORRECT COLORS: HOME BLUE / AWAY RED ===== */
+    body.obs .wrap{
+      padding:0 !important;
+      gap:0 !important;
+    }
+    body.obs header,
+    body.obs footer,
+    body.obs .opbar{
+      display:none !important;
+    }
+    body.obs .card{
+      background:transparent !important;
+      box-shadow:none !important;
+      border-radius:0 !important;
+    }
+    body.obs .board{
+      grid-template-columns:1fr 320px 1fr !important;
+      align-items:center !important;
+      gap:12px !important;
+    }
+    body.obs .team{
+      border:none !important;
+    }
+    body.obs .row{
+      display:none !important;
+    }
+
+    /* OBS team names */
+    body.obs .name{
+      display:block !important;
+      width:100% !important;
+    }
+    body.obs input[name=teamName]{
+      display:block !important;
+      text-align:center !important;
+      background:transparent !important;
+      border:none !important;
+      font-size:3rem !important;
+      font-weight:800 !important;
+      width:100% !important;
+      padding:0 !important;
+      border-radius:0 !important;
+      box-shadow:none !important;
+      -webkit-text-stroke:0 !important;
+      text-shadow:none !important;
+    }
+    body.obs #homeName{
+      color: var(--home) !important;
+    }
+    body.obs #awayName{
+      color: var(--away) !important;
+    }
+
+    /* Hide styled display labels in OBS */
+    body.obs .teamNameDisplay,
+    body.obs #homeNameDisplay,
+    body.obs #awayNameDisplay{
+      display:none !important;
+    }
+
+    /* OBS scores stay white */
+    body.obs .score,
+    body.obs #homeScore,
+    body.obs #awayScore{
+      color: var(--text) !important;
+      font-size:clamp(8rem,16vw,14rem) !important;
+      font-weight:900 !important;
+      line-height:1 !important;
+      text-shadow:0 0 8px rgba(0,0,0,.35), 0 0 10px var(--team) !important;
+      -webkit-text-stroke:0 !important;
+      background:transparent !important;
+      border:none !important;
+      box-shadow:none !important;
+      filter:none !important;
+    }
+
+    body.obs .center-clock{
+      color:var(--text) !important;
+      font-size:clamp(9rem,18vw,14rem) !important;
+      line-height:1 !important;
+      text-shadow:none !important;
+    }
+    body.obs .center-stack{
+      width:100% !important;
+      text-align:center !important;
+      display:flex !important;
+      flex-direction:column !important;
+      align-items:center !important;
+      justify-content:center !important;
+      gap:6px !important;
+      padding:0 10px !important;
+      background:transparent !important;
+      border-radius:0 !important;
+      backdrop-filter:none !important;
+      box-shadow:none !important;
+    }
+    body.obs .period-obs{
+      color:var(--text) !important;
+      font-size:clamp(2.4rem,3.8vw,3.8rem) !important;
+      letter-spacing:.12em !important;
+      line-height:1 !important;
+      opacity:.95 !important;
+      text-shadow:none !important;
+    }
+
+
+    /* ===== OBS EXACT V8 SIZES + SCORE GLOW ONLY ===== */
+    body.obs .board{
+      grid-template-columns:1fr 320px 1fr !important;
+      align-items:center !important;
+    }
+
+    /* Keep OBS names blue/red like approved version */
+    body.obs input[name=teamName]{
+      font-size:3rem !important;
+      font-weight:800 !important;
+      width:100% !important;
+    }
+    body.obs #homeName{ color: var(--home) !important; }
+    body.obs #awayName{ color: var(--away) !important; }
+
+    /* Exact v8 OBS score size */
+    body.obs .score,
+    body.obs #homeScore,
+    body.obs #awayScore{
+      font-size:clamp(8rem,16vw,14rem) !important;
+      font-weight:900 !important;
+      line-height:1 !important;
+      color:var(--text) !important;
+      text-shadow:0 0 8px rgba(0,0,0,.35), 0 0 10px var(--team) !important;
+      transform-origin:center center !important;
+    }
+
+    /* Exact v8 OBS clock size */
+    body.obs .center-clock{
+      font-variant-numeric:tabular-nums !important;
+      font-feature-settings:"tnum" !important;
+      font-weight:900 !important;
+      font-size:clamp(9rem,18vw,14rem) !important;
+      min-width:6ch !important;
+      text-align:center !important;
+      line-height:1 !important;
+      color:var(--text) !important;
+      text-shadow:none !important;
+    }
+
+    /* Exact v8 OBS center stack / period */
+    body.obs .center-stack{
+      width:100% !important;
+      text-align:center !important;
+      display:flex !important;
+      flex-direction:column !important;
+      align-items:center !important;
+      justify-content:center !important;
+      gap:6px !important;
+      padding:0 10px !important;
+      background:transparent !important;
+      border-radius:0 !important;
+      backdrop-filter:none !important;
+      box-shadow:none !important;
+    }
+    body.obs .period-obs{
+      font-variant-numeric:tabular-nums !important;
+      font-feature-settings:"tnum" !important;
+      font-weight:900 !important;
+      font-size:clamp(2.4rem,3.8vw,3.8rem) !important;
+      letter-spacing:.12em !important;
+      color:var(--text) !important;
+      white-space:nowrap !important;
+      line-height:1 !important;
+      opacity:.95 !important;
+      text-shadow:none !important;
+    }
+
+    /* OBS-only score glow animation */
+    body.obs .score.obs-score-glow{
+      animation: obsScoreGlowExact 620ms ease-out;
+    }
+
+    @keyframes obsScoreGlowExact {
+      0% {
+        transform: scale(1);
+        filter: brightness(1);
+        text-shadow: 0 0 8px rgba(0,0,0,.35), 0 0 10px var(--team);
+      }
+      28% {
+        transform: scale(1.08);
+        filter: brightness(1.45);
+        text-shadow:
+          0 0 8px rgba(255,255,255,0.55),
+          0 0 18px rgba(255,255,255,0.9),
+          0 0 28px var(--team);
+      }
+      100% {
+        transform: scale(1);
+        filter: brightness(1);
+        text-shadow: 0 0 8px rgba(0,0,0,.35), 0 0 10px var(--team);
+      }
+    }
+
+
+/* ===== FINAL OBS SIZE FIX (USER REQUEST) ===== */
+body.obs .center-clock{
+  font-size: clamp(6.5rem, 12vw, 8.5rem) !important;
+}
+body.obs #homeScore,
+body.obs #awayScore{
+  font-size: clamp(5.5rem, 10vw, 7.5rem) !important;
+}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+  <button id="flipPublicBtn" class="public-float-btn" title="Flip PUBLIC view only (does not affect operator or OBS)" style="display:none;">Flip Public</button>
+  <header class="card opbar" style="text-align:center">
+    <strong>Basketball Scoreboard — Operator + Public (with Game Clock)</strong>
+  </header>
+
+  <section class="card opbar" aria-label="Clock Controls">
+    <span class="label">Game Clock</span>
+    <div id="clockDisplay" class="value" style="font-variant-numeric:tabular-nums;font-feature-settings:'tnum';font-weight:900;font-size:5.2rem;min-width:7ch;text-align:center;">10:00</div>
+    <button id="clockStartStop" title="Space">Start</button>
+    <button data-act="clock+60" title="+1:00">+1:00</button>
+    <button data-act="clock-60" title="-1:00">-1:00</button>
+    <button data-act="clock+10" title="+0:10">+0:10</button>
+    <button data-act="clock-10" title="-0:10">-0:10</button>
+    <button id="clockSet" title="Set exact time">Set</button>
+    <button id="clockReset" class="warn" title="Shift+R">Reset</button>
+    <button id="buzzerBtn" title="Buzzer (\)">Buzzer</button>
+  </section>
+
+  <section class="card opbar">
+    <span class="label">Operator Controls</span>
+    <button id="flipOperatorBtn" title="Flip HOME/AWAY sides (operator + public only)">Flip Operator</button>
+    <button id="flipPublicFromOpBtn" title="Flip PUBLIC view (extended monitor)">Flip Public</button>
+    <button id="renameHomeBtn">Rename Home (Ctrl+H)</button>
+    <button id="renameAwayBtn">Rename Away (Ctrl+A)</button>
+    <div class="label">• Quarter</div>
+    <div id="periodDisplay" class="value" style="min-width:3ch;text-align:center">1</div>
+    <button id="periodMinus">-</button>
+    <button id="periodPlus">+</button>
+    <button id="resetFoulsBtn" class="warn" title="Ctrl+F">Reset Fouls</button>
+    <button id="resetTOsBtn" class="warn" title="Shift+T">Reset Timeouts</button>
+    <button id="resetScoresBtn" class="warn" title="Ctrl+R">Reset Score</button>
+    <button id="resetNamesBtn" class="warn" title="Reset team names to HOME/AWAY and clear saved names">Reset Names</button>
+  </section>
+
+  
+
+  <main class="board" id="board">
+
+  <div class="public-center" id="publicCenter" style="display:none;">
+    <div id="clockPublicBig" class="public-clock-big">10:00</div>
+    <div class="public-period-big"><span id="periodPublicBig">Q1</span></div>
+  </div>
+<section class="card team" id="homePanel" data-side="home">
+      <div class="name"><input id="homeName" name="teamName" value="HOME" /></div>
+      <div id="homeNameDisplay" class="teamNameDisplay">HOME</div>
+      <div class="score" id="homeScore">0</div>
+      <div class="row">
+        <button data-act="home+1">+1</button>
+        <button data-act="home+2">+2</button>
+        <button data-act="home+3">+3</button>
+        <button data-act="home-1">-1</button>
+      </div>
+      <div class="row">
+        <div><div class="label">Fouls</div><div class="value" id="homeFouls">00</div></div>
+        <div><div class="label">Timeouts</div><div class="value" id="homeTO">0</div></div>
+      </div>
+    </section>
+
+<div class="center-stack" id="obsCenter" style="display:none;">
+      <div class="center-clock" id="clockOBS">10:00</div>
+      <div class="period-obs" id="periodOBS">Q1</div>
+    </div>
+
+<section class="card team" id="awayPanel" data-side="away">
+      <div class="name"><input id="awayName" name="teamName" value="AWAY" /></div>
+      <div id="awayNameDisplay" class="teamNameDisplay">AWAY</div>
+      <div class="score" id="awayScore">0</div>
+      <div class="row">
+        <button data-act="away+1">+1</button>
+        <button data-act="away+2">+2</button>
+        <button data-act="away+3">+3</button>
+        <button data-act="away-1">-1</button>
+      </div>
+      <div class="row">
+        <div><div class="label">Fouls</div><div class="value" id="awayFouls">00</div></div>
+        <div><div class="label">Timeouts</div><div class="value" id="awayTO">0</div></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer card opbar" style="text-align:center">
+    <div>
+      Hotkeys: Home Q/W/E +1/+2/+3, A −1 • Away I/O/P +1/+2/+3, K −1 • Fouls: F = Home +1, D = Home −1 • G = Away +1, H = Away −1 (00–10) • Z/X timeouts (0–2) • M/N quarter ± • Ctrl+F reset fouls • Shift+T reset timeouts • Ctrl+R reset score
+    </div>
+  </footer>
+</div>
+
+<script>
+(function(){
+  const params = new URLSearchParams(location.search + location.hash.replace('#','&'));
+  const publicMode = params.has('public') || params.get('view') === 'public';
+  const overlayOBS = params.get('overlay') === 'obs';
+  const makeTransparent = params.get('transparent') === '1' || params.get('t') === '1';
+  const scaleParam = parseFloat(params.get('scale') || '1');
+
+
+// ===== WebSocket Relay (LAN) =====
+// Usage:
+//   Operator: open this file normally (no ?public) so it can SEND state
+//   Public:   add ?public=1 (or view=public) so it only RECEIVES state
+// Optional params:
+//   ?game=game1        (room id)
+//   ?ws=ws://IP:8081   (override relay URL)
+//   ?wsrelay=0         (disable websocket relay; fallback to localStorage/BroadcastChannel only)
+const ROOM = params.get('game') || 'game1';
+const WS_URL = (params.get('ws') || params.get('wsurl') || (`ws://${location.hostname || 'localhost'}:8081`));
+const WS_ENABLED = params.get('wsrelay') !== '0';
+
+const operatorMode = (!publicMode && !overlayOBS); // only operator sends canonical state
+let ws = null;
+let wsReady = false;
+
+let wsResyncTimer = null;
+function wsSend(obj){
+  if(!WS_ENABLED) return;
+  if(wsReady && ws && ws.readyState === WebSocket.OPEN){
+    try{ ws.send(JSON.stringify(obj)); }catch(_){}
+  }
+}
+
+function wsConnect(){
+  if(!WS_ENABLED) return;
+  try{
+    ws = new WebSocket(WS_URL);
+  }catch(_){
+    return;
+  }
+
+  ws.addEventListener('open', ()=>{
+    wsReady = true;
+    wsSend({ type:'join', room: ROOM });
+    // Public/OBS should immediately request the latest state snapshot
+    if(!operatorMode){
+      setTimeout(()=>{ wsSend({ type:'GET_STATE', room: ROOM }); }, 50);
+      // Self-heal: periodically re-request state (handles missed messages / Wi-Fi blips)
+      try{ if(wsResyncTimer) clearInterval(wsResyncTimer); }catch(_){ }
+      wsResyncTimer = setInterval(()=>{
+        if(ws && ws.readyState === WebSocket.OPEN){
+          wsSend({ type:'GET_STATE', room: ROOM });
+        }
+      }, 3000);
+    }
+    // Operator publishes current state on connect (after state is initialized)
+    if(operatorMode){
+      setTimeout(()=>{
+        try{
+          // state may not be initialized yet at the exact moment of WS open
+          if(window.__sb_getState){
+            wsSend({ type:'STATE', room: ROOM, ts: Date.now(), state: window.__sb_getState().state });
+          }
+        }catch(_){ }
+      }, 0);
+    }
+    // Also share flip states on connect (operator is source of truth)
+    if(operatorMode){
+      const opOn = localStorage.getItem('sb_flip_operator_view') === '1';
+      const pubOn = localStorage.getItem('sb_flip_public_view') === '1';
+      wsSend({ type:'flip', which:'op', value: opOn, room: ROOM });
+      wsSend({ type:'flip', which:'pub', value: pubOn, room: ROOM });
+    }
+    console.log('[WS] connected', WS_URL, 'room=', ROOM);
+  });
+
+  ws.addEventListener('close', ()=>{
+    wsReady = false;
+    try{ if(wsResyncTimer) clearInterval(wsResyncTimer); }catch(_){ }
+    wsResyncTimer = null;
+    // retry quickly (LAN)
+    setTimeout(wsConnect, 1000);
+  });
+
+  ws.addEventListener('error', ()=>{
+    wsReady = false;
+    try{ if(wsResyncTimer) clearInterval(wsResyncTimer); }catch(_){ }
+    wsResyncTimer = null;
+    try{ ws.close(); }catch(_){}
+  });
+
+  ws.addEventListener('message', (ev)=>{
+    let msg;
+    try{ msg = JSON.parse(ev.data); }catch(_){ return; }
+
+    // state updates (public + OBS receive; operator ignores to avoid feedback loops)
+    if(!operatorMode){
+      // Legacy/current shape: {type:'state', payload:{...}}
+      if(msg && msg.type === 'state' && msg.payload){
+        if(typeof window.__sb_applyState === 'function') window.__sb_applyState(msg.payload);
+        return;
+      }
+      // Relay/alt shape: {type:'STATE', state:{...}}
+      if(msg && msg.type === 'STATE' && msg.state){
+        if(typeof window.__sb_applyState === 'function') window.__sb_applyState({ state: msg.state });
+        return;
+      }
+    }
+
+    // flip updates (all views can apply)
+    if(msg && msg.type === 'flip' && msg.which){
+      const which = msg.which;
+      const val = msg.value ? '1' : '0';
+      if(which === 'op') localStorage.setItem('sb_flip_operator_view', val);
+      if(which === 'pub') localStorage.setItem('sb_flip_public_view', val);
+      if(typeof window.__sb_applyFlipStates === 'function'){
+        window.__sb_applyFlipStates();
+      }
+    }
+  });
+}
+
+wsConnect();
+
+  // --- Separate Flip States (operator vs public) ---
+  const FLIP_OP_KEY = 'sb_flip_operator_view';
+  const FLIP_PUB_KEY = 'sb_flip_public_view';
+
+  function applyFlipStates(){
+    const opOn = localStorage.getItem(FLIP_OP_KEY) === '1';
+    document.body.classList.toggle('flip-op', opOn && !publicMode && !overlayOBS);
+
+    const pubOn = localStorage.getItem(FLIP_PUB_KEY) === '1';
+    document.body.classList.toggle('flip-pub', pubOn && publicMode && !overlayOBS);
+  }
+
+  // Apply on load
+  applyFlipStates();
+  window.__sb_applyFlipStates = applyFlipStates;
+  function isOperatorFlipped(){
+    return !publicMode && !overlayOBS && localStorage.getItem(FLIP_OP_KEY) === '1';
+  }
+
+  function logicalSideForOperatorHotkey(side){
+    if(!isOperatorFlipped()) return side;
+    return side === 'home' ? 'away' : 'home';
+  }
+
+
+  const el = (s)=>document.querySelector(s);
+  const clamp = (n,min,max)=>Math.max(min,Math.min(max,n));
+  // --- Buzzer (Web Audio) ---
+  let audioCtx = null;
+  function playBuzzer(){
+    try{
+      if(!window.__buzzerAudio){
+        const a = new Audio('buzzer.mp3'); // your uploaded horn file (keep alongside the HTML)
+        a.preload = 'auto';
+        a.volume = 0.95; // 0.0 - 1.0
+        window.__buzzerAudio = a;
+      }
+      window.__buzzerAudio.currentTime = 0;
+      window.__buzzerAudio.play();
+    }catch(_){}
+  }
+
+
+  // --- State ---
+  let persisted = {};
+  try{ persisted = JSON.parse(localStorage.getItem('sb_state')||'{}'); }catch(_){ persisted = {}; }
+  const state = persisted.state || {
+    home:{score:0,fouls:0,tos:0,name:'HOME'},
+    away:{score:0,fouls:0,tos:0,name:'AWAY'},
+    period:1,
+    clock:{ sec: 10*60, running:false, updatedAt: Date.now() },
+    // flip states are persisted locally; also relayed over WebSocket when enabled
+    view:{ flipOp:false, flipPub:false }
+  };
+
+// Expose state helpers for WebSocket layer (defined earlier)
+window.__sb_getState = () => ({ state });
+
+
+  // --- Sync (same machine tabs/windows) ---
+  const bc = ('BroadcastChannel' in window) ? new BroadcastChannel('scoreboard_sync') : null;
+  function savePersist(){
+    const payload = { state };
+    localStorage.setItem('sb_state', JSON.stringify(payload));
+    if(bc) bc.postMessage({ type:'state', payload });
+    // WebRelay: operator is source of truth for LAN sync
+    if(typeof wsSend === 'function' && operatorMode){
+      wsSend({ type:'STATE', room: ROOM, ts: Date.now(), state });
+    }
+  }
+  function applyState(payload){
+    if(!payload || !payload.state) return;
+    Object.assign(state, payload.state);
+    state.home = Object.assign(state.home||{}, payload.state.home||{});
+    state.away = Object.assign(state.away||{}, payload.state.away||{});
+    state.clock = Object.assign(state.clock||{}, payload.state.clock||{});
+    syncPublicTickBase();
+    render(false);
+  }
+  window.__sb_applyState = applyState;
+  if(bc){ bc.onmessage = (e)=>{ if(e && e.data && e.data.type==='state') applyState(e.data.payload); }; }
+  window.addEventListener('storage', (e)=>{
+  if(e.key === 'sb_state' && e.newValue){
+    try{ applyState(JSON.parse(e.newValue)); }catch(_){}
+  }
+
+  // 👇 THIS IS THE FIX
+  if(e.key === 'sb_flip_public_view' || e.key === 'sb_flip_operator_view'){
+    applyFlipStates();
+  }
+});
+
+  // --- Clock helpers ---
+  function fmtClock(sec, running){
+    sec = Math.max(0, sec);
+
+    // Snap clean when finished
+    if(sec <= 0 && !running){
+      return '00:00';
+    }
+
+    const whole = Math.floor(sec);
+    const m = Math.floor(whole/60);
+    const s = whole % 60;
+
+    // Show hundredths in the last minute whether running OR stopped
+    // (common scoreboard behavior: it "holds" hundredths when you stop under 1:00)
+    if(sec < 60){
+      const hund = Math.floor((sec - whole) * 100);
+      return String(m) + ':' + String(s).padStart(2,'0') + '.' + String(hund).padStart(2,'0');
+    }
+
+    return String(m) + ':' + String(s).padStart(2,'0');
+  }
+
+
+
+
+  // --- Period/QTR helpers ---
+  function fmtPeriod(p){
+    p = Number(p) || 1;
+    if(p <= 4) return 'Q' + p;
+    if(p === 5) return 'OT';
+    return String(p - 4) + 'OT';
+  }
+// Public animates locally using updatedAt
+  // Public animates locally. IMPORTANT: do NOT trust operator/public system clocks to match.
+// When public receives a state update, we anchor the countdown to *local receive time* to avoid multi-second drift.
+let publicTickBase = { sec: state.clock.sec, at: Date.now(), running: !!state.clock.running };
+function syncPublicTickBase(){
+  const running = !!state.clock.running;
+  publicTickBase = {
+    sec: state.clock.sec,
+    // If we're in public mode, anchor to local time; otherwise keep operator's updatedAt.
+    at: publicMode ? Date.now() : (state.clock.updatedAt || Date.now()),
+    running
+  };
+}
+  function calcDisplayClock(now){
+    if(!publicMode) return state.clock.sec;
+    if(!publicTickBase.running) return publicTickBase.sec;
+    const elapsed = (now - publicTickBase.at)/1000;
+    return Math.max(0, publicTickBase.sec - elapsed);
+  }
+  function updateClockDOM(now){
+    const dispSec = calcDisplayClock(now);
+    const running = !!(state && state.clock && state.clock.running);
+    const txt = fmtClock(dispSec, running);
+    const cd = el('#clockDisplay'); if(cd) cd.textContent = txt;
+    const cp = el('#clockPublic'); if(cp) cp.textContent = txt;
+    const cpb = el('#clockPublicBig'); if(cpb) cpb.textContent = txt;
+    const obs = el('#clockOBS'); if(obs) obs.textContent = txt;
+    const btn = el('#clockStartStop');
+    if(btn && !publicMode) btn.textContent = state.clock.running ? 'Stop' : 'Start';
+  }
+
+  // Operator decrements canonical clock and broadcasts once per second
+  let lastFrameAt = Date.now();
+  let lastWholeSent = Math.floor(state.clock.sec);
+  let buzzedAtZero = false;
+  function clockStep(){
+    const now = Date.now();
+    const dt = (now - lastFrameAt)/1000;
+    lastFrameAt = now;
+
+    if(!publicMode && state.clock.running){
+      state.clock.sec = Math.max(0, state.clock.sec - dt);
+      if(state.clock.sec <= 0){
+                state.clock.sec = 0;
+        state.clock.running = false;
+        state.clock.updatedAt = now;
+        syncPublicTickBase();
+        // Force a broadcast so public/OBS immediately snap to 00:00 and stop
+        render(true);
+        if(!buzzedAtZero){ buzzedAtZero = true; playBuzzer(); }
+      }
+      const whole = Math.floor(state.clock.sec);
+      if(whole !== lastWholeSent){
+        lastWholeSent = whole;
+        state.clock.updatedAt = now;
+        syncPublicTickBase();
+        render(true);
+      } else {
+        updateClockDOM(now);
+      }
+    } else {
+      updateClockDOM(now);
+    }
+
+    requestAnimationFrame(clockStep);
+  }
+
+  
+// ===== OBS EXACT SCORE GLOW TRIGGER =====
+let prevObsGlowScores = { home: null, away: null };
+
+function triggerObsScoreGlow(side){
+  if(!document.body.classList.contains('obs')) return;
+  const node = document.querySelector(side === 'home' ? '#homeScore' : '#awayScore');
+  if(!node) return;
+  node.classList.remove('obs-score-glow');
+  void node.offsetWidth;
+  node.classList.add('obs-score-glow');
+  setTimeout(() => node.classList.remove('obs-score-glow'), 700);
+}
+
+// --- Render ---
+  function render(broadcast){
+    if(broadcast===undefined) broadcast = true;
+
+    const prevHomeScore = prevScores.home;
+    const prevAwayScore = prevScores.away;
+
+    const hn = el('#homeName'); if(hn) hn.value = state.home.name || 'HOME';
+    const an = el('#awayName'); if(an) an.value = state.away.name || 'AWAY';
+    const hnd = el('#homeNameDisplay'); if(hnd) hnd.textContent = state.home.name || 'HOME';
+    const and = el('#awayNameDisplay'); if(and) and.textContent = state.away.name || 'AWAY';
+
+    const prevHomeObsGlow = prevObsGlowScores.home;
+    const prevAwayObsGlow = prevObsGlowScores.away;
+
+    el('#homeScore').textContent = state.home.score;
+    el('#awayScore').textContent = state.away.score;
+
+    if(document.body.classList.contains('obs')){
+      if(prevHomeObsGlow !== null && prevHomeObsGlow !== state.home.score){
+        triggerObsScoreGlow('home');
+      }
+      if(prevAwayObsGlow !== null && prevAwayObsGlow !== state.away.score){
+        triggerObsScoreGlow('away');
+      }
+    }
+
+    prevObsGlowScores.home = state.home.score;
+    prevObsGlowScores.away = state.away.score;
+
+    if(prevHomeScore !== null && state.home.score !== prevHomeScore){
+      animateScoreChange('home');
+    }
+    if(prevAwayScore !== null && state.away.score !== prevAwayScore){
+      animateScoreChange('away');
+    }
+
+    prevScores.home = state.home.score;
+    prevScores.away = state.away.score;
+
+    el('#homeFouls').textContent = String(state.home.fouls).padStart(2,'0');
+    el('#awayFouls').textContent = String(state.away.fouls).padStart(2,'0');
+    el('#homeTO').textContent = state.home.tos;
+    el('#awayTO').textContent = state.away.tos;
+
+    const pd = el('#periodDisplay'); if(pd) pd.textContent = fmtPeriod(state.period || 1);
+    const pp = el('#periodPublic'); if(pp) pp.textContent = fmtPeriod(state.period || 1);
+
+    const ppb = el('#periodPublicBig'); if(ppb) ppb.textContent = fmtPeriod(state.period || 1);
+
+    const pob = el('#periodOBS'); if(pob) pob.textContent = fmtPeriod(state.period || 1);
+
+    const hasTriple = (state.home.score>=100 || state.away.score>=100);
+    if(document.body.classList.contains('public')) document.body.classList.toggle('triple', hasTriple);
+
+    syncPublicTickBase();
+    updateClockDOM(Date.now());
+
+    if(broadcast) savePersist();
+  }
+
+
+  // --- Score animation helpers ---
+  let prevScores = { home: null, away: null };
+
+  function restartAnimation(node, cls){
+    if(!node) return;
+    node.classList.remove(cls);
+    void node.offsetWidth;
+    node.classList.add(cls);
+    window.setTimeout(()=> node.classList.remove(cls), cls === 'scored' ? 700 : 450);
+  }
+
+  function animateScoreChange(side){
+    const scoreEl = el(side === 'home' ? '#homeScore' : '#awayScore');
+    restartAnimation(scoreEl, 'scored');
+    restartAnimation(scoreEl, 'scored-flash');
+
+    const inputEl = el(side === 'home' ? '#homeName' : '#awayName');
+    const displayEl = el(side === 'home' ? '#homeNameDisplay' : '#awayNameDisplay');
+    restartAnimation(inputEl, 'scored');
+    restartAnimation(displayEl, 'scored');
+  }
+
+
+  // --- Actions ---
+  const actions = {
+    'home+1':()=>{state.home.score++; render();},
+    'home+2':()=>{state.home.score+=2; render();},
+    'home+3':()=>{state.home.score+=3; render();},
+    'home-1':()=>{state.home.score=clamp(state.home.score-1,0,999); render();},
+
+    'away+1':()=>{state.away.score++; render();},
+    'away+2':()=>{state.away.score+=2; render();},
+    'away+3':()=>{state.away.score+=3; render();},
+    'away-1':()=>{state.away.score=clamp(state.away.score-1,0,999); render();},
+
+    'period+1':()=>{state.period = clamp((state.period||1)+1,1,9); render();},
+    'period-1':()=>{state.period = clamp((state.period||1)-1,1,9); render();},
+
+    'fouls-reset':()=>{state.home.fouls=0; state.away.fouls=0; render();},
+    'tos-reset':()=>{state.home.tos=0; state.away.tos=0; render();},
+    'scores-reset':()=>{state.home.score=0; state.away.score=0; render();},
+    'names-reset':()=>{state.home.name='HOME'; state.away.name='AWAY'; render();},
+
+    'clock+60':()=>{state.clock.sec = clamp(state.clock.sec+60,0,99*60+59); if(state.clock.sec > 0) buzzedAtZero = false; state.clock.updatedAt=Date.now(); lastWholeSent=Math.floor(state.clock.sec); render();},
+    'clock-60':()=>{state.clock.sec = clamp(state.clock.sec-60,0,99*60+59); if(state.clock.sec > 0) buzzedAtZero = false; state.clock.updatedAt=Date.now(); lastWholeSent=Math.floor(state.clock.sec); render();},
+    'clock+10':()=>{state.clock.sec = clamp(state.clock.sec+10,0,99*60+59); if(state.clock.sec > 0) buzzedAtZero = false; state.clock.updatedAt=Date.now(); lastWholeSent=Math.floor(state.clock.sec); render();},
+    'clock-10':()=>{state.clock.sec = clamp(state.clock.sec-10,0,99*60+59); if(state.clock.sec > 0) buzzedAtZero = false; state.clock.updatedAt=Date.now(); lastWholeSent=Math.floor(state.clock.sec); render();}
+  };
+
+  // Buttons w/ data-act
+  document.addEventListener('click',(e)=>{
+    const b = e.target.closest('button[data-act]');
+    if(!b) return;
+    const act = b.dataset.act;
+    if(actions[act]){ e.preventDefault(); actions[act](); }
+  });
+
+  // Explicit buttons
+  el('#periodPlus')?.addEventListener('click', ()=> actions['period+1']());
+  el('#periodMinus')?.addEventListener('click', ()=> actions['period-1']());
+  el('#resetFoulsBtn')?.addEventListener('click', ()=> actions['fouls-reset']());
+  el('#resetTOsBtn')?.addEventListener('click', ()=> actions['tos-reset']());
+  el('#resetScoresBtn')?.addEventListener('click', ()=> actions['scores-reset']());
+  el('#resetNamesBtn')?.addEventListener('click', ()=> { try{ localStorage.removeItem('sb_state'); }catch(_){} actions['names-reset'](); });
+
+
+  // Flip OPERATOR button (operator window only)
+  el('#flipOperatorBtn')?.addEventListener('click', ()=>{
+    if(publicMode || overlayOBS) return;
+    const next = (localStorage.getItem(FLIP_OP_KEY)==='1') ? '0' : '1';
+    localStorage.setItem(FLIP_OP_KEY, next);
+    applyFlipStates();
+    wsSend({ type:'flip', which:'op', value: next==='1', room: ROOM });
+  });
+
+  // Flip PUBLIC from operator (operator window only)
+  el('#flipPublicFromOpBtn')?.addEventListener('click', ()=>{
+    if(publicMode || overlayOBS) return;
+    const next = (localStorage.getItem(FLIP_PUB_KEY)==='1') ? '0' : '1';
+    localStorage.setItem(FLIP_PUB_KEY, next);
+    // public window will update via storage event OR WebSocket relay
+    wsSend({ type:'flip', which:'pub', value: next==='1', room: ROOM });
+  });
+
+  // Flip PUBLIC button (public window only)
+  const flipPublicBtn = document.getElementById('flipPublicBtn');
+  if(flipPublicBtn){
+    if(publicMode && !overlayOBS) flipPublicBtn.style.display = 'inline-flex';
+    flipPublicBtn.addEventListener('click', ()=>{
+      if(!publicMode || overlayOBS) return;
+      const next = (localStorage.getItem(FLIP_PUB_KEY)==='1') ? '0' : '1';
+      localStorage.setItem(FLIP_PUB_KEY, next);
+      applyFlipStates();
+      // Also relay so public displays on other devices stay aligned
+      wsSend({ type:'flip', which:'pub', value: next==='1', room: ROOM });
+    });
+  }
+
+
+
+  // Flip View button (operator only)
+  el('#flipViewBtn')?.addEventListener('click', ()=>{
+    if(publicMode) return;
+    const next = document.body.classList.contains('flip') ? '0' : '1';
+    localStorage.setItem(FLIP_KEY, next);
+    // Apply locally immediately
+    document.body.classList.toggle('flip', next === '1');
+  });
+
+
+  // Clock buttons
+  el('#clockStartStop')?.addEventListener('click', ()=>{
+    if(publicMode) return;
+    state.clock.running = !state.clock.running;
+    state.clock.updatedAt = Date.now();
+    lastWholeSent = Math.floor(state.clock.sec);
+    render();
+    if(state.clock.sec > 0) buzzedAtZero = false;
+  });
+  el('#clockReset')?.addEventListener('click', ()=>{
+    if(publicMode) return;
+    state.clock.running = false;
+    state.clock.sec = 10*60;
+    state.clock.updatedAt = Date.now();
+    lastWholeSent = Math.floor(state.clock.sec);
+    render();
+    buzzedAtZero = false;
+  });
+  el('#clockSet')?.addEventListener('click', ()=>{
+    if(publicMode) return;
+    const cur = fmtClock(state.clock.sec);
+    const v = prompt('Set game clock (mm:ss), e.g. 10:00', cur);
+    if(v===null) return;
+    const parts = v.trim().split(':');
+    if(parts.length !== 2){ alert('Invalid format. Use mm:ss (example: 10:00)'); return; }
+    const mm = clamp(parseInt(parts[0],10),0,99);
+    const ss = clamp(parseInt(parts[1],10),0,59);
+    if(Number.isNaN(mm) || Number.isNaN(ss)){ alert('Invalid numbers. Use mm:ss (example: 10:00)'); return; }
+    state.clock.sec = mm*60 + ss;
+    state.clock.updatedAt = Date.now();
+    lastWholeSent = Math.floor(state.clock.sec);
+    render();
+    buzzedAtZero = (state.clock.sec <= 0);
+  });
+
+  // Buzzer button (operator only)
+  el('#buzzerBtn')?.addEventListener('click', ()=>{
+    if(publicMode) return;
+    playBuzzer();
+  });
+
+  // Rename prompts
+  function renameTeam(side){
+    const cur = side==='home' ? (state.home.name||'HOME') : (state.away.name||'AWAY');
+    const v = prompt('Rename ' + side.toUpperCase() + ' team:', cur);
+    if(v!==null){
+      if(side==='home') state.home.name = v.trim() || 'HOME';
+      else state.away.name = v.trim() || 'AWAY';
+      render();
+    }
+  }
+  el('#renameHomeBtn')?.addEventListener('click', ()=> renameTeam('home'));
+  el('#renameAwayBtn')?.addEventListener('click', ()=> renameTeam('away'));
+
+  // Hotkeys (operator only)
+  window.addEventListener('keydown',(e)=>{
+    if(publicMode) return;
+    // Don't trigger hotkeys while typing in inputs
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+    if(tag === 'INPUT' || tag === 'TEXTAREA' || e.isComposing) return;
+
+    if(e.code==='Space'){
+      e.preventDefault();
+      state.clock.running = !state.clock.running;
+      state.clock.updatedAt = Date.now();
+      lastWholeSent = Math.floor(state.clock.sec);
+      render();
+      if(state.clock.sec > 0) buzzedAtZero = false;
+      return;
+    }
+
+    if(e.key.toLowerCase()==='r' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey){
+      e.preventDefault();
+      // Reset game clock to default (10:00) and stop
+      state.clock.running = false;
+      state.clock.sec = 10*60;
+      state.clock.updatedAt = Date.now();
+      lastWholeSent = Math.floor(state.clock.sec);
+      render();
+      buzzedAtZero = false;
+      return;
+    }
+    if(e.shiftKey && e.key.toLowerCase()==='r'){
+      e.preventDefault();
+      state.clock.running = false;
+      state.clock.sec = 10*60;
+      state.clock.updatedAt = Date.now();
+      lastWholeSent = Math.floor(state.clock.sec);
+      render();
+      buzzedAtZero = false;
+      return;
+    }
+    if(e.key==='b'){ e.preventDefault(); playBuzzer(); return; }
+
+    switch(e.key.toLowerCase()){
+      case 'q': {
+        const side = logicalSideForOperatorHotkey('home');
+        actions[side + '+1']();
+        break;
+      }
+      case 'w': {
+        const side = logicalSideForOperatorHotkey('home');
+        actions[side + '+2']();
+        break;
+      }
+      case 'e': {
+        const side = logicalSideForOperatorHotkey('home');
+        actions[side + '+3']();
+        break;
+      }
+      case 'a': {
+        const side = logicalSideForOperatorHotkey('home');
+        actions[side + '-1']();
+        break;
+      }
+
+      case 'i': {
+        const side = logicalSideForOperatorHotkey('away');
+        actions[side + '+1']();
+        break;
+      }
+      case 'o': {
+        const side = logicalSideForOperatorHotkey('away');
+        actions[side + '+2']();
+        break;
+      }
+      case 'p': {
+        const side = logicalSideForOperatorHotkey('away');
+        actions[side + '+3']();
+        break;
+      }
+      case 'k': {
+        const side = logicalSideForOperatorHotkey('away');
+        actions[side + '-1']();
+        break;
+      }
+
+      case 'f': { // displayed HOME-side fouls +1
+        const side = logicalSideForOperatorHotkey('home');
+        state[side].fouls = clamp(state[side].fouls + 1, 0, 10);
+        render();
+        break;
+      }
+      case 'd': { // displayed HOME-side fouls -1
+        const side = logicalSideForOperatorHotkey('home');
+        state[side].fouls = clamp(state[side].fouls - 1, 0, 10);
+        render();
+        break;
+      }
+      case 'g': { // displayed AWAY-side fouls +1
+        const side = logicalSideForOperatorHotkey('away');
+        state[side].fouls = clamp(state[side].fouls + 1, 0, 10);
+        render();
+        break;
+      }
+      case 'h': { // displayed AWAY-side fouls -1
+        const side = logicalSideForOperatorHotkey('away');
+        state[side].fouls = clamp(state[side].fouls - 1, 0, 10);
+        render();
+        break;
+      }
+
+      case 'z': {
+        const side = logicalSideForOperatorHotkey('home');
+        state[side].tos = clamp(state[side].tos + 1, 0, 2);
+        render();
+        break;
+      }
+      case 'x': {
+        const side = logicalSideForOperatorHotkey('away');
+        state[side].tos = clamp(state[side].tos + 1, 0, 2);
+        render();
+        break;
+      }
+
+      case 'm': actions['period+1'](); break;
+      case 'n': actions['period-1'](); break;
+    }
+
+    if(e.ctrlKey && e.key.toLowerCase()==='f'){ e.preventDefault(); actions['fouls-reset'](); }
+    if(e.shiftKey && e.key.toLowerCase()==='t'){ e.preventDefault(); actions['tos-reset'](); }
+    if(e.ctrlKey && e.key.toLowerCase()==='r'){ e.preventDefault(); actions['scores-reset'](); }
+  });
+
+  // Modes
+  if(publicMode){
+    document.body.classList.add('public');
+    // remove operator bars in public view
+    document.querySelectorAll('.opbar').forEach(n=> n.remove());
+
+    // hide the old public topbar (period/time row) — clock is now centered above scores
+    const po = document.querySelector('.public-only');
+    if(po) po.style.display = 'none';
+
+    // show centered clock/period block inside the board
+    const pc = el('#publicCenter');
+    if(pc) pc.style.display = 'flex';
+  }
+  if(overlayOBS){
+    document.body.classList.add('obs');
+    const oc = el('#obsCenter');
+    if(oc) oc.style.display = 'flex';
+  }
+  if(makeTransparent){ document.body.classList.add('transparent'); }
+
+  if(!isNaN(scaleParam) && scaleParam>0 && scaleParam!==1){
+    document.body.setAttribute('data-scale', String(scaleParam));
+    const w = document.querySelector('.wrap');
+    if(w){ w.style.transform = 'scale(' + String(scaleParam) + ')'; w.style.transformOrigin = 'top center'; }
+  }
+
+  render(false);
+  requestAnimationFrame(clockStep);
+})();
+</script>
+</body>
+</html>
